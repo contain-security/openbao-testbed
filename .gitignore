@@ -1,0 +1,16 @@
+# Runtime artifacts created by the start scripts (regenerated each run)
+openbao-instance/data/
+openbao-instance/logs/
+openbao-instance/plugins/
+openbao-instance/server.pid
+openbao-instance/server.log
+openbao-instance/init.json
+
+# GnuPG keyring state, should any flow point GNUPGHOME at the test keys
+test-pgp-keys/pubring.kbx
+test-pgp-keys/pubring.kbx~
+test-pgp-keys/trustdb.gpg
+test-pgp-keys/openpgp-revocs.d/
+test-pgp-keys/private-keys-v1.d/
+test-pgp-keys/.gpg-v21-migrated
+test-pgp-keys/random_seed

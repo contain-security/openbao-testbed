@@ -2,6 +2,11 @@
 
 Live test environment for the `openbao-plugin-secrets-gpg` plugin. Provides scripts to start an OpenBao instance in either dev or production-like mode, and a cross-check test suite that validates GnuPG interop.
 
+> **Note on the PGP keys in `test-pgp-keys/`:** these are **disposable, passphraseless, test-only**
+> RSA-2048 keypairs (`Alice Test <alice@test.local>`, `Bob Signer <bob@test.local>`) generated
+> solely for this test-bed's cross-check suite. They protect nothing and must **never** be reused
+> anywhere. They are committed intentionally so the suite runs hermetically (including in CI).
+
 ## Prerequisites
 
 *   OpenBao `bao` binary built from the main repo. The scripts auto-discover it at  
