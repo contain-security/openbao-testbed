@@ -1,0 +1,89 @@
+# GPG-plugin cross-check suite, runnable in CI.
+# - workflow_dispatch: run manually (Actions tab)
+# - workflow_call: invoked by the openbao fork's validation pipeline, passing
+#   the exact openbao commit under test.
+# Builds bao from the openbao fork + the plugin from its repo, then runs the
+# GnuPG interop cross-checks against a freshly-started dev/prod server.
+name: crosscheck
+
+on:
+  workflow_dispatch:
+    inputs:
+      openbao_repo: { description: "OpenBao fork repo", default: "contain-security/openbao", type: string }
+      openbao_ref: { description: "OpenBao ref (branch/tag/sha)", default: "main", type: string }
+      plugin_repo: { description: "Plugin repo", default: "contain-security/openbao-plugin-secrets-gpg", type: string }
+      plugin_ref: { description: "Plugin ref", default: "main", type: string }
+      mode: { description: "dev | prod | both", default: "both", type: string }
+  workflow_call:
+    inputs:
+      openbao_repo: { type: string, default: "contain-security/openbao" }
+      openbao_ref: { type: string, default: "main" }
+      plugin_repo: { type: string, default: "contain-security/openbao-plugin-secrets-gpg" }
+      plugin_ref: { type: string, default: "main" }
+      mode: { type: string, default: "both" }
+
+permissions:
+  contents: read
+
+jobs:
+  crosscheck:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [dev, prod]
+    steps:
+      - name: Checkout testbed
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          path: testbed
+      - name: Checkout OpenBao
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          repository: ${{ inputs.openbao_repo }}
+          ref: ${{ inputs.openbao_ref }}
+          path: openbao
+      - name: Checkout plugin
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          repository: ${{ inputs.plugin_repo }}
+          ref: ${{ inputs.plugin_ref }}
+          path: plugin
+      - name: Read .go-version from the fork
+        id: gv
+        run: echo "go=$(cat openbao/.go-version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version: ${{ steps.gv.outputs.go }}
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y gnupg jq curl
+      - name: Build bao
+        working-directory: openbao
+        env:
+          GOTOOLCHAIN: auto
+          CGO_ENABLED: "0"
+        run: |
+          go build -trimpath -o bin/bao .
+          ./bin/bao version
+      - name: Run cross-checks (${{ matrix.mode }})
+        if: ${{ inputs.mode == 'both' || inputs.mode == matrix.mode }}
+        working-directory: testbed
+        env:
+          BAO_BIN: ${{ github.workspace }}/openbao/bin/bao
+          PLUGIN_SRC: ${{ github.workspace }}/plugin
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.mode }}" = "prod" ]; then
+            bash start-prod.sh --fresh
+          else
+            bash start-dev.sh
+          fi
+          bash run-cross-checks.sh
+          bash stop.sh
+      - name: Upload server logs on failure
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: server-logs-${{ matrix.mode }}
+          path: testbed/openbao-instance/logs/
+          if-no-files-found: warn
