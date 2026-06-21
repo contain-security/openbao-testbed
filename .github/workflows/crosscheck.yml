@@ -36,6 +36,8 @@ jobs:
       - name: Checkout testbed
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
+          repository: contain-security/openbao-testbed
+          ref: main
           path: testbed
       - name: Checkout OpenBao
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
