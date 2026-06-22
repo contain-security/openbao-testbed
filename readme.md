@@ -25,6 +25,7 @@ Live test environment for the `openbao-plugin-secrets-gpg` plugin. Provides scri
 | `start-prod.sh` | Build plugin, start with file storage, init/unseal, register and mount |
 | `stop.sh` | Stop the running instance (either mode) |
 | `run-cross-checks.sh` | 11 GnuPG interop tests — auto-detects token from `init.json` or falls back to `root` |
+| `run-large-stream-check.sh` | Heavy, opt-in: streams a **>750 MB** file through the encrypt/decrypt session API and asserts a full round-trip (see below) |
 
 ## Usage
 
@@ -80,6 +81,40 @@ The `run-cross-checks.sh` suite validates 11 scenarios:
 7.  Wrong signer rejection
 8.  Key import from gpg into plugin
 9.  Key export from plugin, sign in gpg, verify via plugin
+
+## Large-file streaming cross-check
+
+`run-large-stream-check.sh` is a separate, **heavy** test for the reported
+issue that the **streaming** interface (`gpg/encrypt-stream/*`,
+`gpg/decrypt-stream/*`) cannot handle large data. It is kept out of
+`run-cross-checks.sh` so the fast suite stays fast — run it explicitly:
+
+```
+bash test-bed/start-dev.sh
+bash test-bed/run-large-stream-check.sh      # defaults to an 800 MiB file
+bash test-bed/stop.sh
+```
+
+It runs three phases against a single >750 MB random (incompressible) file:
+
+1. **stream-encrypt** the plaintext via the plugin;
+2. **stream-decrypt** a GnuPG-produced ciphertext of the same plaintext via the plugin;
+3. **full round-trip** (stream-encrypt → stream-decrypt), asserting a SHA-256 match.
+
+Each phase asserts the behaviour we *want* (the whole file survives), so the
+script currently fails **RED** and prints the exact server error — that is the
+cross-check confirming the issue. The plugin enforces hard per-session caps in
+`../openbao-plugin-secrets-gpg/gpg/stream_session.go` (encrypt-stream input
+512 MB, decrypt-stream decrypted output 32 MB), so a >750 MB file aborts at
+~512 MB (encrypt) and ~32 MB (decrypt). When those caps are made
+configurable/raised, re-run the script unchanged — it should turn GREEN.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SIZE_MB` | `800` | Plaintext size in MiB (must be > 750) |
+| `CHUNK_BYTES` | `4000000` | Per-chunk size (plugin cap is 4 MiB) |
+| `LARGE_STREAM_WORKDIR` | fresh `mktemp` dir | Scratch dir for the big files (needs ~3× `SIZE_MB` free) |
+| `KEEP_FILES` | `0` | Set `1` to keep scratch files for debugging |
 
 ## Directory layout
 
